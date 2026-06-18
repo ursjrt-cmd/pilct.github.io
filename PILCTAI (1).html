@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PilctAI - Real Time Aggregator</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+
+        body {
+            background-color: #000;
+            color: #fff;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            position: relative;
+        }
+
+        /* WebGL Background Canvas */
+        #glcanvas {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none;
+        }
+
+        .ui-layer {
+            position: relative; z-index: 2; height: 100%; display: flex; flex-direction: column; pointer-events: none;
+        }
+
+        /* --- Navigation Layout --- */
+        nav {
+            display: flex; justify-content: space-between; align-items: center; 
+            padding: clamp(15px, 3vw, 24px) clamp(20px, 5vw, 48px); 
+            pointer-events: auto;
+            flex-wrap: nowrap;
+            gap: 15px;
+            width: 100%;
+        }
+
+        .nav-left { display: flex; align-items: center; gap: clamp(16px, 4vw, 32px); flex-wrap: nowrap; }
+        .logo { font-size: clamp(20px, 4vw, 24px); font-weight: 700; letter-spacing: -1px; cursor: pointer; }
+        
+        .nav-links { display: flex; gap: clamp(12px, 3vw, 24px); }
+        .nav-links a {
+            color: rgba(255, 255, 255, 0.6); text-decoration: none; font-size: clamp(10px, 2vw, 11px); 
+            font-weight: 600; letter-spacing: 1px; text-transform: uppercase; transition: color 0.2s;
+        }
+        .nav-links a:hover { color: #fff; }
+
+        .btn-try {
+            background: transparent; border: 1px solid rgba(255, 255, 255, 0.3); color: #fff; 
+            padding: clamp(8px, 2vw, 10px) clamp(16px, 4vw, 20px);
+            border-radius: 20px; font-size: clamp(10px, 2vw, 11px); font-weight: 600; 
+            letter-spacing: 1px; text-transform: uppercase;
+            cursor: pointer; transition: all 0.2s; pointer-events: auto;
+            white-space: nowrap;
+        }
+        .btn-try:hover { background: #fff; color: #000; }
+
+        /* --- Main Content Area --- */
+        .main-content {
+            flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; 
+            pointer-events: auto; padding: 0 clamp(15px, 4vw, 20px); width: 100%;
+        }
+
+        /* Fluid Typography for Titles */
+        .grok-title {
+            font-size: clamp(3.5rem, 12vw, 9rem); font-weight: 500; letter-spacing: -0.04em; line-height: 1; 
+            margin-bottom: clamp(15px, 3vh, 20px);
+            color: rgba(255, 255, 255, 0.9); mix-blend-mode: overlay; transition: all 0.5s cubic-bezier(0.25, 1, 0.5, 1);
+            text-align: center;
+        }
+        .grok-title.minimized { font-size: clamp(2rem, 5vw, 3rem); margin-bottom: 15px; }
+
+        .search-container { width: 100%; max-width: 750px; position: relative; transition: all 0.5s ease; }
+        
+        .search-box {
+            width: 100%; background: rgba(20, 20, 20, 0.7); border: 1px solid rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(15px); border-radius: 16px; 
+            padding: clamp(16px, 3vw, 20px) 50px clamp(16px, 3vw, 20px) clamp(16px, 3vw, 24px); 
+            color: #fff; font-size: clamp(14px, 3vw, 16px); outline: none; 
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+        .search-box:focus { border-color: rgba(255, 255, 255, 0.5); box-shadow: 0 0 20px rgba(255,255,255,0.05); }
+        .search-box::placeholder { color: rgba(255, 255, 255, 0.4); }
+
+        .search-icon {
+            position: absolute; right: clamp(12px, 3vw, 16px); bottom: clamp(12px, 3vw, 16px); 
+            width: clamp(28px, 6vw, 32px); height: clamp(28px, 6vw, 32px);
+            background: rgba(255, 255, 255, 0.2); border-radius: 50%; display: flex; justify-content: center;
+            align-items: center; cursor: pointer; transition: background 0.2s;
+        }
+        .search-icon:hover { background: rgba(255, 255, 255, 0.4); }
+        .search-icon svg { width: 14px; height: 14px; fill: #fff; }
+
+        /* --- Integrated AI Response Container --- */
+        .response-container {
+            width: 100%; max-width: 750px; margin-top: 20px; 
+            padding: clamp(20px, 4vw, 30px); background: rgba(15, 15, 18, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; backdrop-filter: blur(25px);
+            display: none; flex-direction: column; gap: 1.5rem; max-height: 65vh; overflow-y: auto;
+            animation: fadeIn 0.5s ease forwards; box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+        }
+
+        .response-container::-webkit-scrollbar { width: 6px; }
+        .response-container::-webkit-scrollbar-track { background: transparent; }
+        .response-container::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 4px; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .status-indicator { display: flex; align-items: center; gap: 12px; font-size: clamp(12px, 3vw, 13px); color: rgba(255, 255, 255, 0.7); }
+        .spinner {
+            width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.2); border-top-color: #fff;
+            border-radius: 50%; animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Sources Grid */
+        .sources-section h3 {
+            font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; color: rgba(255, 255, 255, 0.5);
+        }
+        .sources-grid { 
+            display: grid; 
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); 
+            gap: 12px; 
+        }
+        
+        .source-card {
+            background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); padding: 14px;
+            border-radius: 10px; text-decoration: none; color: #fff; transition: all 0.2s; display: flex; flex-direction: column; gap: 6px;
+        }
+        .source-card:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.3); transform: translateY(-2px); }
+        
+        .source-badge {
+            align-self: flex-start; font-size: 9px; padding: 3px 8px; border-radius: 4px; font-weight: 600; text-transform: uppercase;
+        }
+        
+        .badge-wiki { background: rgba(100, 150, 255, 0.2); color: #8ab4f8; }
+        .badge-media { background: rgba(255, 100, 150, 0.2); color: #ff8aab; }
+        .badge-lit { background: rgba(150, 255, 100, 0.2); color: #a4f88a; }
+        .badge-dict { background: rgba(255, 200, 100, 0.2); color: #ffd68a; }
+        .badge-anime { background: rgba(150, 100, 255, 0.2); color: #b48af8; }
+        .badge-geo { background: rgba(100, 255, 200, 0.2); color: #8af8d6; }
+        .badge-poke { background: rgba(255, 80, 80, 0.2); color: #ff7575; }
+        .badge-web { background: rgba(0, 255, 255, 0.2); color: #00ffff; }
+        .badge-search { background: rgba(255, 153, 51, 0.2); color: #ff9933; }
+
+        .source-title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .source-url { font-size: 11px; opacity: 0.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        /* Answer Section */
+        .answer-section { font-size: clamp(14px, 3vw, 15px); line-height: 1.7; color: #ececec; word-wrap: break-word; }
+        .answer-section strong { color: #fff; font-weight: 600; }
+        .answer-section a { color: #8ab4f8; text-decoration: none; }
+        .answer-section a:hover { text-decoration: underline; }
+        
+        .cursor {
+            display: inline-block; width: 6px; height: 16px; background: #fff; margin-left: 4px;
+            animation: blink 0.6s infinite alternate; vertical-align: text-bottom;
+        }
+        @keyframes blink { to { opacity: 0; } }
+
+        .suggestions-box {
+            display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 16px;
+        }
+        .suggestion-chip {
+            background: transparent; border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.8);
+            padding: 8px 16px; border-radius: 20px; font-size: 12px; cursor: pointer; transition: all 0.2s;
+        }
+        .suggestion-chip:hover { background: rgba(255, 255, 255, 0.15); color: #fff; border-color: rgba(255, 255, 255, 0.6); }
+
+        .footer { 
+            padding: clamp(15px, 4vw, 24px) clamp(20px, 5vw, 48px); 
+            display: flex; justify-content: space-between; align-items: flex-end; 
+            pointer-events: auto; flex-wrap: nowrap; gap: 10px;
+        }
+        .footer-text { font-size: 13px; color: rgba(255, 255, 255, 0.6); max-width: 400px; line-height: 1.5; }
+
+        /* --- Desktop-to-Mobile Continuity Optimization --- */
+        @media (max-width: 620px) {
+            nav { flex-direction: row; justify-content: space-between; align-items: center; padding: 12px 16px; }
+            .nav-left { flex-direction: row; gap: 14px; }
+            .logo { font-size: 17px; }
+            .nav-links { gap: 10px; }
+            .nav-links a { font-size: 8px; letter-spacing: 0.5px; }
+            .btn-try { padding: 6px 12px; font-size: 8px; border-radius: 14px; }
+            .main-content { padding: 0 16px; }
+            .grok-title { font-size: 3.5rem; margin-bottom: 12px; }
+            .grok-title.minimized { font-size: 1.8rem; margin-bottom: 10px; }
+            .search-box { padding: 14px 45px 14px 16px; font-size: 14px; border-radius: 12px; }
+            .search-icon { right: 10px; bottom: 10px; width: 28px; height: 28px; }
+            .response-container { max-height: 55vh; padding: 16px; margin-top: 15px; gap: 1rem; }
+            .footer { flex-direction: row; justify-content: space-between; align-items: center; padding: 12px 16px; }
+            .footer-text { font-size: 10px; text-align: left; }
+            .sources-grid { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); }
+            .suggestion-chip { font-size: 10px; padding: 5px 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="glcanvas"></canvas>
+    
+    <div class="ui-layer">
+        <nav>
+            <div class="nav-left">
+                <div class="logo" onclick="location.reload()">AI</div>
+                <div class="nav-links">
+                    <a href="#">Knowledge</a>
+                    <a href="#">Systems</a>
+                    <a href="#">API</a>
+                </div>
+            </div>
+            <button class="btn-try">Authenticate</button>
+        </nav>
+
+        <div class="main-content">
+            <h1 class="grok-title" id="mainTitle">Pilct</h1>
+            <div class="search-container">
+                <input type="text" id="searchInput" class="search-box" placeholder="Search the web, media, lit, geography, anime..." autocomplete="off">
+                <div class="search-icon" id="searchSubmit">
+                    <svg viewBox="0 0 24 24"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>
+                </div>
+            </div>
+            
+            <div class="response-container" id="responseBox">
+                <div class="status-indicator" id="statusIndicator">
+                    <div class="spinner"></div>
+                    <span id="statusText">Aggregating global data nodes...</span>
+                </div>
+
+                <div class="sources-section" id="sourcesSection" style="display: none;">
+                    <h3>Live Data Streams</h3>
+                    <div class="sources-grid" id="sourcesGrid"></div>
+                </div>
+
+                <div class="answer-section" id="answerSection" style="display: none;">
+                    <span id="answerText"></span><span id="typingCursor" class="cursor"></span>
+                </div>
+
+                <div class="suggestions-box" id="suggestionsBox" style="display: none;"></div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <div class="footer-text">© 2026 PilctAI. Live Web Search Integration</div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. Background Animation ---
+        const canvas = document.getElementById('glcanvas');
+        const gl = canvas.getContext('webgl');
+        const vsSource = `attribute vec2 a_position; void main() { gl_Position = vec4(a_position, 0.0, 1.0); }`;
+        const fsSource = `
+            precision highp float; uniform vec2 u_resolution; uniform float u_time;
+            float random(in vec2 st) { return fract(sin(dot(st.xy, vec2(12.9898,78.233))) * 43758.5453123); }
+            float noise(in vec2 st) {
+                vec2 i = floor(st); vec2 f = fract(st); float a = random(i); float b = random(i + vec2(1.0, 0.0));
+                float c = random(i + vec2(0.0, 1.0)); float d = random(i + vec2(1.0, 1.0)); vec2 u = f * f * (3.0 - 2.0 * f);
+                return mix(a, b, u.x) + (c - a)* u.y * (1.0 - u.x) + (d - b) * u.x * u.y;
+            }
+            #define OCTAVES 5
+            float fbm(in vec2 st) {
+                float value = 0.0; float amplitude = 0.5;
+                for (int i = 0; i < OCTAVES; i++) { value += amplitude * noise(st); st *= 2.0; amplitude *= 0.5; }
+                return value;
+            }
+            void main() {
+                vec2 st = gl_FragCoord.xy / u_resolution.xy; st.x *= u_resolution.x / u_resolution.y;
+                vec2 lightPos = vec2((u_resolution.x / u_resolution.y) * 1.0, 0.5);
+                vec2 q = vec2(0.); q.x = fbm(st + 0.05 * u_time); q.y = fbm(st + vec2(1.0));
+                vec2 r = vec2(0.); r.x = fbm(st + 1.0 * q + vec2(1.7, 9.2) + 0.15 * u_time); r.y = fbm(st + 1.0 * q + vec2(8.3, 2.8) + 0.12 * u_time);
+                float f = fbm(st + r); float dist = distance(st, lightPos); float core = exp(-dist * 8.0);
+                float cloudyGlow = exp(-dist * 2.5) * (f * 2.0);
+                vec3 bgColor = vec3(0.01, 0.01, 0.02); vec3 cloudColor = vec3(0.4, 0.6, 1.0) * cloudyGlow; vec3 coreColor = vec3(0.9, 0.95, 1.0) * core;
+                gl_FragColor = vec4(bgColor + cloudColor + coreColor, 1.0);
+            }
+        `;
+        function createShader(gl, type, source) {
+            const shader = gl.createShader(type); gl.shaderSource(shader, source); gl.compileShader(shader); return shader;
+        }
+        const program = gl.createProgram();
+        gl.attachShader(program, createShader(gl, gl.VERTEX_SHADER, vsSource));
+        gl.attachShader(program, createShader(gl, gl.FRAGMENT_SHADER, fsSource));
+        gl.linkProgram(program); gl.useProgram(program);
+        const positionBuffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0, 1.0, 1.0, -1.0, 1.0, 1.0]), gl.STATIC_DRAW);
+        const positionLocation = gl.getAttribLocation(program, 'a_position');
+        gl.enableVertexAttribArray(positionLocation); gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0);
+        const resolutionLocation = gl.getUniformLocation(program, 'u_resolution'), timeLocation = gl.getUniformLocation(program, 'u_time');
+        
+        function resize() { 
+            canvas.width = window.innerWidth; 
+            canvas.height = window.innerHeight; 
+            gl.viewport(0, 0, canvas.width, canvas.height); 
+        }
+        window.addEventListener('resize', resize); 
+        resize();
+        
+        let startTime = Date.now();
+        function render() {
+            gl.uniform2f(resolutionLocation, canvas.width, canvas.height); gl.uniform1f(timeLocation, (Date.now() - startTime) / 1000.0);
+            gl.drawArrays(gl.TRIANGLES, 0, 6); requestAnimationFrame(render);
+        }
+        render();
+
+        // --- 2. Advanced Multi-API Search Logic ---
+        const searchInput = document.getElementById('searchInput');
+        const searchSubmit = document.getElementById('searchSubmit');
+        const responseBox = document.getElementById('responseBox');
+        const mainTitle = document.getElementById('mainTitle');
+        const statusIndicator = document.getElementById('statusIndicator');
+        const statusText = document.getElementById('statusText');
+        const sourcesSection = document.getElementById('sourcesSection');
+        const sourcesGrid = document.getElementById('sourcesGrid');
+        const answerSection = document.getElementById('answerSection');
+        const answerText = document.getElementById('answerText');
+        const typingCursor = document.getElementById('typingCursor');
+        const suggestionsBox = document.getElementById('suggestionsBox');
+
+        let typingInterval = null;
+
+        const SEARXNG_URL = 'https://searx.be'; 
+
+        function cleanHTML(str) {
+            const txt = document.createElement("textarea");
+            txt.innerHTML = str.replace(/(<([^>]+)>)/gi, "");
+            return txt.value;
+        }
+
+        async function fetchOmniData(query) {
+            const results = { sources: [], synthesis: [] };
+            const q = encodeURIComponent(query);
+            const lowerQ = query.toLowerCase().trim();
+
+            const ddgFetch = fetch(`https://api.duckduckgo.com/?q=${q}&format=json&no_html=1`)
+                .then(res => res.json()).catch(() => null);
+
+            const searxngFetch = fetch(`${SEARXNG_URL}/search?q=${q}&format=json&language=en`)
+                .then(res => res.json()).catch((e) => { 
+                    console.warn("SearXNG fetch failed (Likely CORS or rate limit). Consider hosting your own instance.", e);
+                    return null; 
+                });
+
+            const wikiFetch = fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&prop=info&inprop=url&utf8=&format=json&origin=*&srlimit=2&srsearch=${q}`)
+                .then(res => res.json()).catch(() => null);
+
+            const tvFetch = fetch(`https://api.tvmaze.com/search/shows?q=${q}`)
+                .then(res => res.json()).catch(() => null);
+
+            const bookFetch = fetch(`https://openlibrary.org/search.json?q=${q}&limit=2`)
+                .then(res => res.json()).catch(() => null);
+
+            const dictFetch = fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${q}`)
+                .then(res => { if (!res.ok) throw new Error(); return res.json(); }).catch(() => null);
+
+            const animeFetch = fetch(`https://api.jikan.moe/v4/anime?q=${q}&limit=1`)
+                .then(res => res.json()).catch(() => null);
+
+            const countryFetch = fetch(`https://restcountries.com/v3.1/name/${q}`)
+                .then(res => { if (!res.ok) throw new Error(); return res.json(); }).catch(() => null);
+
+            const pokeFetch = fetch(`https://pokeapi.co/api/v2/pokemon/${lowerQ}`)
+                .then(res => { if (!res.ok) throw new Error(); return res.json(); }).catch(() => null);
+
+            const [ddgRes, searxngRes, wikiRes, tvRes, bookRes, dictRes, animeRes, countryRes, pokeRes] = await Promise.all([
+                ddgFetch, searxngFetch, wikiFetch, tvFetch, bookFetch, dictFetch, animeFetch, countryFetch, pokeFetch
+            ]);
+
+            // --- Synthesis Logic ---
+            if (ddgRes && ddgRes.AbstractText) {
+                results.sources.push({ type: 'Instant', title: ddgRes.Heading || 'DuckDuckGo', url: 'duckduckgo.com', fullUrl: ddgRes.AbstractURL, badgeClass: 'badge-search' });
+                results.synthesis.push(`<strong>Instant Answer:</strong> ${ddgRes.AbstractText}`);
+            }
+
+            if (searxngRes && searxngRes.results && searxngRes.results.length > 0) {
+                const topResults = searxngRes.results.slice(0, 2);
+                topResults.forEach((res, index) => {
+                    if(res.title && res.content) {
+                        try {
+                            const domain = new URL(res.url).hostname.replace('www.', '');
+                            results.sources.push({ type: 'Web', title: res.title, url: domain, fullUrl: res.url, badgeClass: 'badge-web' });
+                            results.synthesis.push(`<strong>Web Result ${index + 1}:</strong> <a href="${res.url}" target="_blank">${res.title}</a> - ${cleanHTML(res.content)}`);
+                        } catch(e) {}
+                    }
+                });
+            }
+
+            if (dictRes && Array.isArray(dictRes) && dictRes.length > 0) {
+                const entry = dictRes[0];
+                results.sources.push({ type: 'Dict', title: entry.word, url: 'dictionaryapi.dev', fullUrl: '#', badgeClass: 'badge-dict' });
+                const def = entry.meanings[0].definitions[0].definition;
+                results.synthesis.push(`<strong>Linguistics:</strong> Defined as "${def}"`);
+            }
+
+            if (wikiRes && wikiRes.query && wikiRes.query.search.length > 0) {
+                const item = wikiRes.query.search[0];
+                results.sources.push({ type: 'Wiki', title: item.title, url: `wikipedia.org/wiki/${item.title.replace(/ /g, '_')}`, fullUrl: `https://en.wikipedia.org/wiki/${item.title.replace(/ /g, '_')}`, badgeClass: 'badge-wiki' });
+                if (!ddgRes || !ddgRes.AbstractText) {
+                    results.synthesis.push(`<strong>General Knowledge:</strong> ${cleanHTML(item.snippet)}...`);
+                }
+            }
+
+            if (countryRes && Array.isArray(countryRes) && countryRes.length > 0) {
+                const country = countryRes[0];
+                results.sources.push({ type: 'Geo', title: country.name.common, url: 'restcountries.com', fullUrl: country.maps.googleMaps, badgeClass: 'badge-geo' });
+                results.synthesis.push(`<strong>Geography:</strong> ${country.name.common} is located in ${country.region}. Its capital is ${country.capital ? country.capital[0] : 'unknown'} and has a population of approximately ${country.population.toLocaleString()}.`);
+            }
+
+            if (tvRes && tvRes.length > 0) {
+                const show = tvRes[0].show;
+                results.sources.push({ type: 'Media', title: show.name, url: show.url ? show.url.replace('https://', '') : 'tvmaze.com', fullUrl: show.url || '#', badgeClass: 'badge-media' });
+                let summary = show.summary ? cleanHTML(show.summary).substring(0, 150) : 'No synopsis available.';
+                results.synthesis.push(`<strong>Television Context:</strong> "${show.name}" is a recognized title in media. ${summary}...`);
+            }
+
+            if (animeRes && animeRes.data && animeRes.data.length > 0) {
+                const anime = animeRes.data[0];
+                results.sources.push({ type: 'Anime', title: anime.title, url: 'myanimelist.net', fullUrl: anime.url, badgeClass: 'badge-anime' });
+                results.synthesis.push(`<strong>Anime & Manga:</strong> "${anime.title}" (${anime.year || 'N/A'}) is a known property. Score: ${anime.score || 'N/A'}/10.`);
+            }
+
+            if (bookRes && bookRes.docs && bookRes.docs.length > 0) {
+                const book = bookRes.docs[0];
+                results.sources.push({ type: 'Lit', title: book.title, url: `openlibrary.org${book.key}`, fullUrl: `https://openlibrary.org${book.key}`, badgeClass: 'badge-lit' });
+                const author = book.author_name ? book.author_name[0] : 'Unknown Author';
+                results.synthesis.push(`<strong>Literature Context:</strong> A prominent literary work titled "${book.title}" was authored by ${author}.`);
+            }
+
+            if (pokeRes && pokeRes.name) {
+                results.sources.push({ type: 'Gaming', title: pokeRes.name.toUpperCase(), url: 'pokeapi.co', fullUrl: `https://pokeapi.co/api/v2/pokemon/${pokeRes.name}`, badgeClass: 'badge-poke' });
+                const types = pokeRes.types.map(t => t.type.name).join(', ');
+                results.synthesis.push(`<strong>Gaming Context:</strong> Identified as a ${types}-type Pokémon. Base experience: ${pokeRes.base_experience}.`);
+            }
+
+            if (results.sources.length === 0) {
+                return { sources: [], answer: "I queried multiple global web nodes and databases but could not find verified information matching that exact query. Please try broadening your search." };
+            }
+
+            const combinedAnswer = `Aggregated insights for "<strong>${query}</strong>":<br><br>` + results.synthesis.join('<br><br>');
+
+            return { sources: results.sources, answer: combinedAnswer };
+        }
+
+        function updateStatus(text, ms) {
+            statusIndicator.style.display = 'flex'; statusText.innerText = text;
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        function renderSources(sources) {
+            sourcesGrid.innerHTML = '';
+            sources.forEach(src => {
+                const card = document.createElement('a');
+                card.href = src.fullUrl; card.target = '_blank'; card.className = 'source-card';
+                card.innerHTML = `
+                    <div class="source-badge ${src.badgeClass}">${src.type}</div>
+                    <div class="source-title">${src.title}</div>
+                    <div class="source-url">${src.url}</div>
+                `;
+                sourcesGrid.appendChild(card);
+            });
+        }
+
+        function streamText(htmlString, callback) {
+            answerSection.style.display = 'block'; typingCursor.style.display = 'inline-block';
+            answerText.innerHTML = '';
+            
+            let i = 0;
+            let isTag = false;
+            let currentText = '';
+
+            typingInterval = setInterval(() => {
+                if (i < htmlString.length) {
+                    if (htmlString.charAt(i) === '<') isTag = true;
+                    currentText += htmlString.charAt(i);
+                    if (htmlString.charAt(i) === '>') isTag = false;
+
+                    if (!isTag) {
+                        answerText.innerHTML = currentText;
+                        responseBox.scrollTop = responseBox.scrollHeight;
+                    }
+                    i++;
+                } else {
+                    clearInterval(typingInterval);
+                    typingCursor.style.display = 'none';
+                    if (callback) callback();
+                }
+            }, 5); 
+        }
+
+        function renderSuggestions(currentQuery) {
+            const globalSuggestions = ["What is the speed of light?", "Latest tech news", "Interstellar movie", "Define quantum entanglement", "React.js documentation", "Who is Alan Turing?"];
+            const filtered = globalSuggestions.sort(() => 0.5 - Math.random()).filter(s => s.toLowerCase() !== currentQuery.toLowerCase()).slice(0, 3);
+            
+            suggestionsBox.innerHTML = '';
+            filtered.forEach(suggest => {
+                const chip = document.createElement('button'); chip.className = 'suggestion-chip'; chip.innerText = suggest;
+                chip.onclick = () => { searchInput.value = suggest; executeSearch(suggest); };
+                suggestionsBox.appendChild(chip);
+            });
+            // Show suggestions immediately
+            suggestionsBox.style.display = 'flex';
+        }
+
+        async function executeSearch(query) {
+            if (!query.trim()) return;
+
+            mainTitle.classList.add('minimized'); responseBox.style.display = 'flex';
+            if (typingInterval) clearInterval(typingInterval);
+            
+            // Modified: Keeping sourcesSection hidden permanently
+            sourcesSection.style.display = 'none'; 
+            answerSection.style.display = 'none'; 
+            suggestionsBox.style.display = 'none';
+            
+            answerText.innerHTML = ''; searchInput.blur();
+
+            await updateStatus(`Routing "${query}" to Web and Data nodes...`, 500);
+            await updateStatus("Awaiting responses from Web Metasearch and DBs...", 200);
+            
+            const matchedData = await fetchOmniData(query);
+
+            if (matchedData.sources.length > 0) {
+                renderSources(matchedData.sources); 
+                // Line removed here to keep Live Data Streams hidden from the screen
+            }
+
+            await updateStatus("Synthesizing node responses...", 300);
+            statusIndicator.style.display = 'none';
+
+            // Start typing answer; Suggested Links show when callback finishes
+            streamText(matchedData.answer, () => { renderSuggestions(query); });
+        }
+
+        searchSubmit.addEventListener('click', () => executeSearch(searchInput.value));
+        searchInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); executeSearch(searchInput.value); }
+        });
+    </script>
+</body>
+</html>
